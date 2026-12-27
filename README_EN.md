@@ -209,7 +209,7 @@ $DIET compare --before "$ARCHIVE/scan-before.json" --after "$ARCHIVE/scan-after.
 
 ## Cross-Platform & Safety Boundaries
 
-- **Cross-Platform**: Auditing, hibernation, backups, verification, and `restore.py` work natively on macOS, Linux, and Windows (tested in CI across all 3 OSes × Python 3.9/3.11/3.13). Symlink creation on Windows requires Developer Mode or Administrator privileges.
+- **Cross-Platform**: Auditing, hibernation, backups, verification, and `restore.py` work natively on macOS, Linux, and Windows (tested in CI across all 3 OSes × Python 3.10/3.11/3.13; code remains Python 3.9+ compatible). Symlink creation on Windows requires Developer Mode or Administrator privileges.
 - **Privacy & Least Privilege**: Archive directories are created `0700`, audit JSON & manifests `0600`, and common secret patterns are redacted. Avoid sharing raw `scan-*.json` files; use `compare --anonymize --share-card` when posting results publicly.
 - **Hard Boundaries**: Never touches `~/.claude.json`, `.env`, credentials, plugin directories, or project-local skills unless passed explicitly via `--root`. Refuses to self-quarantine (`skill-diet`) and skips runtime dirs (`codex-primary-runtime`, `.system`).
 - **Note on `--run-tests`**: Only run `check --run-tests` on skills you trust; tests execute in a scrubbed environment with an enforced timeout.

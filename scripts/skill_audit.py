@@ -1244,7 +1244,12 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     if args.json_out:
         _write_private_json(pathlib.Path(args.json_out).expanduser(), report)
 
-    sys.stdout.write(render_markdown(report))
+    md = render_markdown(report)
+    try:
+        sys.stdout.write(md)
+    except UnicodeEncodeError:
+        enc = sys.stdout.encoding or "ascii"
+        sys.stdout.write(md.encode(enc, errors="replace").decode(enc, errors="replace"))
     return 0
 
 

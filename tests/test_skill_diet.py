@@ -340,7 +340,8 @@ class SkillDietTests(unittest.TestCase):
 
         # Hostile archive path containing spaces and shell command substitution $(...)
         pwn_marker = self.base / "pwned.txt"
-        archive = self.base / f"archive $(touch {pwn_marker}) dir"
+        archive_name = "archive $(touch pwned.txt) dir" if os.name == "nt" else f"archive $(touch {pwn_marker}) dir"
+        archive = self.base / archive_name
 
         res = skill_clean.quarantine_paths(
             archive,

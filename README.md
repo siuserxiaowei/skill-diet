@@ -208,7 +208,7 @@ $DIET compare --before "$ARCHIVE/scan-before.json" --after "$ARCHIVE/scan-after.
 
 ## 跨平台与安全边界
 
-- **跨平台支持**：核心审计、休眠、备份、验收与 `restore.py` 原生支持 macOS、Linux 与 Windows（CI 在三大平台 × Python 3.9/3.11/3.13 持续验证）。Windows 下创建软链需开启 Developer Mode 或管理员权限。
+- **跨平台支持**：核心审计、休眠、备份、验收与 `restore.py` 原生支持 macOS、Linux 与 Windows（CI 在三大平台 × Python 3.10/3.11/3.13 持续验证，代码兼容 Python 3.9+）。Windows 下创建软链需开启 Developer Mode 或管理员权限。
 - **最小权限与隐私保护**：隔离区目录权限为 `0700`，扫描 JSON 与清单文件为 `0600`，报告内自动脱敏常见 API Key/Token；建议不要公开分享原始 `scan-*.json`，对外分享请使用 `compare --anonymize --share-card`。
 - **绝对禁区**：绝不修改 `~/.claude.json`、`.env`、凭据文件、插件目录或项目级 Skill（除非通过 `--root` 显式传入）；拒绝隔离自身（`skill-diet`）；跳过 `codex-primary-runtime` 与 `.system` 运行时目录。
 - **`--run-tests` 说明**：仅对你信任的 Skill 运行 `check --run-tests`；执行过程会清洗敏感环境变量并施加重载超时保护。

@@ -402,7 +402,10 @@ def cmd_compare(args: argparse.Namespace) -> int:
         out_p = pathlib.Path(args.out).expanduser()
         out_p.parent.mkdir(parents=True, exist_ok=True)
         out_p.write_text(text, encoding="utf-8")
-    sys.stdout.write(text)
+    try:
+        sys.stdout.write(text)
+    except UnicodeEncodeError:
+        sys.stdout.write(text.encode(sys.stdout.encoding or "ascii", errors="replace").decode(sys.stdout.encoding or "ascii", errors="replace"))
     return 0
 
 
