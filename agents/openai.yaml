@@ -1,0 +1,7 @@
+interface:
+  display_name: "skill-diet"
+  short_description: "Audit, clean, deduplicate (SSOT), and upgrade Agent Skills for frontier models"
+  default_prompt: "Run a read-only skill-diet scan across my installed global skills and show me what to clean, deduplicate, and upgrade."
+
+policy:
+  allow_implicit_invocation: false
