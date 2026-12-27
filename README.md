@@ -1,7 +1,12 @@
 # skill-diet
 
-> **给强模型时代的 Agent Skill 做断舍离与瘦身升级。**  
-> 一次扫清 Claude Code / Codex / Antigravity / Cursor / OpenClaw 里的吃灰 Skill、断链与多端重复副本，把真正有用的核心 Skill 按 **Context, Not Control** 范式升级重构。
+[![CI](https://github.com/siuserxiaowei/skill-diet/actions/workflows/ci.yml/badge.svg)](https://github.com/siuserxiaowei/skill-diet/actions/workflows/ci.yml)
+![Python 3.9+](https://img.shields.io/badge/python-3.9%2B-blue)
+![Zero Dependencies](https://img.shields.io/badge/dependencies-0%20(stdlib%20only)-brightgreen)
+![License: MIT](https://img.shields.io/badge/license-MIT-green)
+
+> **给强模型时代的 Agent Skill 做断舍离、零 Token 休眠、SSOT 单真源统一与瘦身升级。**  
+> 零第三方依赖（Python 3.9+ 标准库），覆盖 12 个主流 Agent 客户端全局 Skill 目录，完整跑通 **「只读体检 → 可逆清理/休眠/SSOT → 强模型重构 → 自动验收集成」**。
 
 [English README](./README_EN.md)
 
@@ -9,37 +14,88 @@
 
 ## 为什么需要 `skill-diet`？
 
-大模型迭代很快，很多人电脑里却还堆着半年前装的几百个 Skill：
-- **开局先烧一截额度**：每开一个新会话，上百条冗长 `description` 固定塞进上下文。
-- **旧 Skill 正在限制强模型发挥**：很多为弱模型写的 300+ 行保姆 Prompt（基础语法教学、互相冲突的死禁令），在现在的强模型下不仅没增益，反而拉低审美和推理上限。
-- **多端碎片化与配置腐烂**：Claude Code、Codex、Antigravity、Cursor、OpenClaw 各自复制一份实体目录，改完 A 端 B 端还是旧版，外加一堆断链和死配置。
+大模型迭代很快，很多开发者电脑里却堆着半年前装的几百个 Skill：
+- **开局先烧一大截上下文**：上百条冗长 `description` 每次新会话固定注入系统提示词，触发冲突和隐性阴影覆盖（Shadowing）频发。
+- **弱模型保姆 Prompt 正在拖累强模型**：为旧模型写的 200~400 行基础教学和死板 `"NEVER / 严禁"` 列表，在现代强模型下不仅没增益，还会拉低推理和审美上限。
+- **多端碎片化与配置漂移**：同时用 Claude Code、Codex、Antigravity、Cursor、Windsurf、OpenClaw 等客户端，到处复制实体目录、残留断链和 `skills.json` / `config.toml` 死条目。
 
-`skill-diet` 不只查“谁没用过”，而是走完 **「体检 → 安全清理 & SSOT 统一 → 强模型升级重构 → 自动跑测验收」** 全闭环。
+`skill-diet` 不只查“谁 30 天没用过”，而是结合 **弱模型坏味道评分（0–100）**、**中英文双语语义重叠检测**、**遥测盲区保护**、**零 Token 休眠** 和 **全可逆隔离/回滚**，把 Skill 库一次性治到位。
 
 ---
 
-## 核心亮点
+## 核心能力（v0.2.0）
 
-1. **双轴四象限评估（调用频率 × 不可替代性）**
-   - 区分“封装了真实脚本/CLI/私有数据的硬资产”与“纯 Prompt 教常识的软泡沫”；
-   - 自动分成四类：**直接清理（Clean）** / **多端去重（Dedupe）** / **强模型升级（Upgrade）** / **原样保留（Keep）**。
-2. **一网打尽 7 大目录 + SSOT 单真源治理**
-   - 自动探测 `~/.agents/skills`、`~/.claude/skills`、`~/.codex/skills`（含 `CODEX_HOME`）、`~/.gemini/skills`、`~/.gemini/config/skills`、`~/.cursor/skills`、`~/.openclaw/skills`（也支持 `--root` 自定义）；
-   - 把跨端重复实体收敛为 `~/.agents/skills/<name>` 唯一真源 + 各端软链，并顺手清掉 `skills.json` / `config.toml` 里的死条目。
-3. **强模型范式升级 + 防改坏安全网**
-   - 遵循 **Context, Not Control**：把 200~400 行旧 `SKILL.md` 压到 **30~60 行**，长案例下沉 `references/`，frontmatter `description` 压到 ≤160 字；
-   - 升级前自动轻量备份（**默认排除 `.venv` / `node_modules` / `.git` / `temp_*`**，不拷出几百 MB 垃圾）；
-   - 升级后自动校验 0 断链、Frontmatter、相对路径引用，并自动运行 Skill 自带的 `unittest` / `npm test`。
-4. **平时 0 Token 占用 + 全可逆 + 战绩对比表**
-   - 自带 `disable-model-invocation: true` 与 `allow_implicit_invocation: false`，平时不占上下文，手动点名才加载；
-   - 默认先移入隔离区并生成 `MANIFEST.json` 和一键 `restore.sh`，显式 `--yes` 才永久清理；
-   - 跑完自动输出一份前后对比战绩卡（支持直接分享）。
+1. **双轴四象限 + 遥测盲区保护（`Clean` / `Dedupe` / `Upgrade` / `Keep`）**
+   - 自动扫描 30 天本地会话日志（支持 Claude Code、Codex `.jsonl` 与 `.jsonl.zst`、Antigravity），精确区分工具调用与自然语言提及。
+   - **遥测诚实声明**：Cursor、OpenClaw、Windsurf、Roo、OpenCode、Cline 等暂无本地会话日志解析器，这些目录的 Skill 会被标记 `usage_known: false`，**绝不会**仅因 0 调用被误判为可删僵尸。
+2. **12 大全局目录发现 + 客户端启动预算 & Shadowing 预警**
+   - 自动探测 `~/.agents/skills`、`~/.claude/skills`（支持 `$CLAUDE_CONFIG_DIR`）、`~/.codex/skills`（支持 `$CODEX_HOME`）、`~/.gemini/skills`、`~/.gemini/config/skills`、`~/.gemini/antigravity-cli/skills`、`~/.cursor/skills`、`~/.openclaw/skills`、`~/.codeium/windsurf/skills`、`~/.roo/skills`、`~/.config/opencode/skills`、`~/.cline/skills`（或任意自定义 `--root`）。
+   - 输出各客户端可见 `description` 字符数、估算启动 Token 以及同名跨目录覆盖（Shadowing）告警。
+3. **弱模型坏味道评分（`skill_smell.py`）+ 双语语义重叠检测**
+   - 0–100 加性健康分（`health_score`），内置 7 类中英双语弱模型坏味道检测（自动屏蔽代码块，豁免真实安全门禁）。
+   - 零依赖中英文 TF-IDF 余弦 + IDF-Jaccard 重叠引擎，识别互相抢触发词的重复 Skill（自动抑制同套件子技能误报）。
+4. **全可逆操作 + 零 Token 休眠（`hibernate`）+ SSOT 分歧保护**
+   - 所有变更命令支持 `--dry-run` 预览；隔离区自动生成 `MANIFEST.json`、跨平台 `restore.py` 和防注入 `restore.sh`（支持一键回滚普通清理与 SSOT 合并）。
+   - 对低频但不想删除的季节性 Skill，用 `hibernate` 设为手动触发（写入 `disable-model-invocation: true` 与 `agents/openai.yaml`），平时 0 启动 Token，需要时 `/skill-name` 仍可随时唤醒。
+   - `ssot` 自动比对内容哈希，发现多端副本内容已分歧时默认拒绝覆盖，需人工 diff 后显式 `--force-diverged`。
+5. **强模型重构指南 + 轻量原子备份 + 自动化验收**
+   - `upgrade-plan` 给出逐章节下沉 `references/` 建议；`backup` 原子拷贝并自动跳过 `.venv` / `node_modules` / `.git` / `temp_*` 目录。
+   - `check --run-tests` 自动校验 0 断链、Frontmatter、相对路径引用、Python/Shell 静态语法（`py_compile` / `bash -n`），并在清洗环境变量 + 超时保护下运行 `unittest` / `npm test`。
+   - `compare` 生成前后战绩卡，支持 `--anonymize`（匿名化技能名）和 `--share-card`（一键分享单行摘要）。
+
+---
+
+## 效果一览（全合成示例）
+
+### 1. 60 秒只读体检输出
+
+```text
+# skill-diet Audit Report (Read-Only)
+- Roots scanned: **4** | Unique skills: **38** | Physical copies: **51** (duplicates: **11**)
+- Broken symlinks: **3** | Stray root entries: **2**
+- Visible `description` chars: **8,420** (~2,105 est. tokens) | Total `SKILL.md` lines: **3,140** | Avg health: **74.2/100**
+- Telemetry coverage: claude (124 files), codex (48 files), antigravity (19 files) | Uncovered roots: cursor
+- 4-Quadrant triage: **Clean 10** · **Dedupe 11** · **Upgrade 5** · **Keep 12**
+```
+
+### 2. 核心理念示例：Context, Not Control（重构前后对比）
+
+```diff
+--- a/example-cli-wrapper/SKILL.md  (186 lines, 340-char description, health 48/100)
++++ b/example-cli-wrapper/SKILL.md  (38 lines, 128-char description, health 96/100)
+@@ -1,4 +1,4 @@
+ ---
+ name: example-cli-wrapper
+-description: Use this comprehensive skill whenever you need to run example-cli, format outputs, debug JSON errors, remember bash quoting rules, or follow 12 mandatory steps. Always read everything carefully.
++description: Run example-cli queries safely, handle non-obvious pagination flags, and verify output schemas. Use for example-cli tasks only.
+ ---
+-## Basic Bash & JSON Rules (110 lines removed — frontier models already know this)
+-## NEVER do X / ALWAYS do Y (38 lines removed — rigid bans hurt edge-case judgment)
++## Commands & Non-Obvious Traps (kept — irreplaceable local signal)
++- Requires `--json --cursor` for >100 rows; default table output truncates silently.
++- Reads token from `EXAMPLE_CLI_TOKEN`; never echo secrets into logs.
++- Full schema examples: [references/schemas.md](references/schemas.md)
+```
+
+### 3. SSOT 单真源收敛前后
+
+```text
+BEFORE（3 份各自漂移的实体副本）:
+  ~/.agents/skills/my-cli-tool/     (v2，昨天更新)
+  ~/.claude/skills/my-cli-tool/     (v1，陈旧副本)
+  ~/.codex/skills/my-cli-tool/      (v1，陈旧副本)
+
+AFTER（1 份单真源 + 软链）:
+  ~/.agents/skills/my-cli-tool/     (Single Source of Truth)
+  ~/.claude/skills/my-cli-tool  -> ~/.agents/skills/my-cli-tool
+  ~/.codex/skills/my-cli-tool   -> ~/.agents/skills/my-cli-tool
+```
 
 ---
 
 ## 快速安装
 
-零第三方依赖，仅需 **Python 3.9+** 标准库。
+仅需 **Python 3.9+**（零第三方 pip 包）。如使用 `npx skills` 则需 Node.js 18+；也可纯 `git clone` 无 Node 运行。
 
 ### 方式一：`npx skills` 一键全局安装（推荐）
 
@@ -47,99 +103,115 @@
 npx skills add siuserxiaowei/skill-diet -g
 ```
 
-### 方式二：手动 `git clone`
+### 方式二：手动 `git clone`（无 Node 依赖）
 
 ```bash
-# 放进通用单真源目录
 git clone https://github.com/siuserxiaowei/skill-diet ~/.agents/skills/skill-diet
-
-# 按需软链到你的客户端（以 Claude Code / Codex 为例）
 ln -s ~/.agents/skills/skill-diet ~/.claude/skills/skill-diet
 ln -s ~/.agents/skills/skill-diet ~/.codex/skills/skill-diet
 ```
 
-安装后在新会话手动输入 `/skill-diet` 即可触发。
+> **平时 0 Token 触发方式**：本仓库自带 `disable-model-invocation: true`（Claude Code 等客户端生效）与 `agents/openai.yaml` 的 `allow_implicit_invocation: false`（Codex 生效）。在会话中显式输入 `/skill-diet`（Codex 亦可用 `$skill-diet`）或直接运行下方 CLI。
 
 ---
 
-## 三档命令行用法（也可直接脚本运行）
+## 统一 CLI 用法（`scripts/skill_diet.py`）
 
-### 1. 只读体检（不改任何文件）
+> 底层脚本 `skill_audit.py` / `skill_smell.py` / `skill_clean.py` / `skill_verify.py` 同样可直接独立运行。
 
 ```bash
-python3 ~/.agents/skills/skill-diet/scripts/skill_audit.py \
-  --days 30 \
-  --json /tmp/skill-diet-before.json
+DIET="python3 ~/.agents/skills/skill-diet/scripts/skill_diet.py"
+ARCHIVE="$HOME/.skill-diet-archive/$(date +%Y%m%d)"
 ```
 
-### 2. 可逆清理、SSOT 去重与死配置清理
+### 1. 只读体检与单技能健康评分（不改任何文件）
 
 ```bash
-# 隔离确认要清的断链、杂文件和僵尸 Skill（自动生成 restore.sh）
-python3 ~/.agents/skills/skill-diet/scripts/skill_clean.py quarantine \
-  --archive-dir ~/.skill-diet-archive/20261227 \
-  --from-scan /tmp/skill-diet-before.json \
-  --broken --stray \
-  --names legacy-copywriter old-demo-skill
+# 全量多端审计（JSON 报告自动设为 0600 权限）
+$DIET scan --days 30 --json "$ARCHIVE/scan-before.json"
 
-# 将多端重复实体统一收敛为 ~/.agents/skills 单真源软链
-python3 ~/.agents/skills/skill-diet/scripts/skill_clean.py ssot \
-  --ssot-root ~/.agents/skills \
-  --archive-dir ~/.skill-diet-archive/20261227 \
-  --names my-cli-tool
-
-# 清理 skills.json / config.toml 中的死条目（自动备份原配置）
-python3 ~/.agents/skills/skill-diet/scripts/skill_clean.py prune-configs \
-  --archive-dir ~/.skill-diet-archive/20261227
-
-# 后悔了？随时一键恢复单个或全部
-~/.skill-diet-archive/20261227/restore.sh legacy-copywriter
-~/.skill-diet-archive/20261227/restore.sh all
-
-# 确认无误后彻底释放归档空间（会保留 pre-upgrade-backups）
-python3 ~/.agents/skills/skill-diet/scripts/skill_clean.py purge \
-  --archive-dir ~/.skill-diet-archive/20261227 --yes
+# 单独评估某个 Skill 的弱模型坏味道得分
+$DIET smell ~/.agents/skills/my-core-skill
 ```
 
-### 3. 核心 Skill 升级前备份、自动验收与战绩对比
+### 2. 可逆清理、零 Token 休眠、SSOT 统一与死配置清理
 
 ```bash
-# 升级前轻量备份（自动跳过 .venv / node_modules / .git）
-python3 ~/.agents/skills/skill-diet/scripts/skill_verify.py backup \
-  --backup-root ~/.skill-diet-archive/20261227/pre-upgrade-backups \
-  --skill-dir ~/.agents/skills/my-core-skill
+# 先 --dry-run 预览，再去掉 --dry-run 执行可逆隔离（自动生成 restore.py 与 restore.sh）
+$DIET clean --archive-dir "$ARCHIVE" --from-scan "$ARCHIVE/scan-before.json" \
+  --broken --stray --names legacy-copywriter old-demo --dry-run
 
-# 升级后全量校验 + 自动跑单测
-python3 ~/.agents/skills/skill-diet/scripts/skill_verify.py check \
-  --run-tests \
-  --upgraded ~/.agents/skills/my-core-skill
+# 低频但保留的 Skill：零 Token 休眠（保留文件，仅关闭隐式自动加载）
+$DIET hibernate --archive-dir "$ARCHIVE" --skill-dir ~/.agents/skills/seasonal-runbook
 
-# 重扫并生成前后对比战绩卡
-python3 ~/.agents/skills/skill-diet/scripts/skill_audit.py --days 30 --json /tmp/skill-diet-after.json
-python3 ~/.agents/skills/skill-diet/scripts/skill_verify.py compare \
-  --before /tmp/skill-diet-before.json \
-  --after /tmp/skill-diet-after.json
+# 多端实体副本收敛为 ~/.agents/skills 单真源软链（若内容分歧会拒绝并提示 diff）
+$DIET ssot --ssot-root ~/.agents/skills --archive-dir "$ARCHIVE" --names my-cli-tool
+
+# 清理 skills.json / config.toml 中的死条目（支持显式 --claude-settings，绝不误动未指定配置）
+$DIET prune-configs --archive-dir "$ARCHIVE"
+
+# 随时回滚单个、按桶或全部（Windows / macOS / Linux 通用）
+python3 "$ARCHIVE/restore.py" --list
+python3 "$ARCHIVE/restore.py" --name legacy-copywriter
+python3 "$ARCHIVE/restore.py" --all
+# macOS / Linux 亦可直接运行："$ARCHIVE/restore.sh" all
+
+# 确认无误后彻底释放隔离区空间（要求 MANIFEST.json 哨兵与 --yes；保留 pre-upgrade-backups 和顶层 .md/.txt）
+$DIET purge --archive-dir "$ARCHIVE" --yes
+```
+
+### 3. 核心 Skill 升级规划、原子备份、验收与战绩对比
+
+```bash
+# 查看逐章节下沉 references/ 建议
+$DIET upgrade-plan --skill-dir ~/.agents/skills/my-core-skill
+
+# 升级前轻量原子备份（自动跳过 .venv / node_modules / .git / temp_*，绝不覆盖已有快照）
+$DIET backup --backup-root "$ARCHIVE/pre-upgrade-backups" --skill-dir ~/.agents/skills/my-core-skill
+
+# 升级后全量检查（0 断链 + Frontmatter + 相对路径 + 语法检查 + 隔离环境跑单测）
+$DIET check --run-tests --timeout 60 --upgraded ~/.agents/skills/my-core-skill
+
+# 重扫并输出前后对比战绩卡（支持 --anonymize 匿名与 --share-card 分享块）
+$DIET scan --days 30 --json "$ARCHIVE/scan-after.json"
+$DIET compare --before "$ARCHIVE/scan-before.json" --after "$ARCHIVE/scan-after.json" \
+  --out "$ARCHIVE/scorecard.md" --anonymize --share-card
 ```
 
 ---
 
-## 效果示例（典型多端重度用户）
+## 战绩卡示例（与 `compare` 真实输出一致）
 
 | Metric | Before | After | Change |
 |---|---:|---:|---:|
-| Unique Skills | 300+ | **75** | **-75.0%** |
-| Physical Skill Copies | 520+ | **75** | **-85.6%** |
-| Broken Symlinks | 15 | **0** | **-100.0%** |
-| Visible Description Chars | 38,000+ | **12,600** | **-66.8%** |
-| Upgraded Core `SKILL.md` Lines | 1,700+ | **340** | **-80.0%** |
+| Unique Skills | 140 | **62** | **-55.7%** |
+| Physical Skill Copies | 218 | **62** | **-71.6%** |
+| Duplicate Skill Names | 46 | **0** | **-100.0%** |
+| Broken Symlinks | 9 | **0** | **-100.0%** |
+| Stray Root Entries | 4 | **0** | **-100.0%** |
+| Visible Description Chars | 24,800 | **8,120** | **-67.3%** |
+| Est. Visible Startup Tokens | 6,200 | **2,030** | **-67.3%** |
+| Total SKILL.md Lines | 11,420 | **3,180** | **-72.2%** |
+| Avg Health Score (0-100) | 61.4 | **91.8** | **+49.5%** |
+
+- Quadrant shifts: Clean `58 → 0` · Dedupe `32 → 0` · Upgrade `8 → 0` · Keep `42 → 62`
 
 ---
 
-## 安全边界
+## 深度参考文档
 
-- 绝不触碰 `~/.claude.json`、环境变量密钥、凭据文件、插件目录或项目级 Skill（除非用户显式 `--root` 指定）。
-- 绝不在报告中打印凭据或私人规则正文。
-- 拒绝隔离自身（`skill-diet`）。
+- [强模型重构指南（12 类弱模型坏味道与反例）](./references/upgrade-playbook.md)
+- [裸模型盲测 A/B 验收协议](./references/ab-bare-test.md)
+- [12 大客户端目录优先级、遥测覆盖矩阵与常见陷阱](./references/multi-agent-roots.md)
+
+---
+
+## 跨平台与安全边界
+
+- **跨平台支持**：核心审计、休眠、备份、验收与 `restore.py` 原生支持 macOS、Linux 与 Windows（CI 在三大平台 × Python 3.9/3.11/3.13 持续验证）。Windows 下创建软链需开启 Developer Mode 或管理员权限。
+- **最小权限与隐私保护**：隔离区目录权限为 `0700`，扫描 JSON 与清单文件为 `0600`，报告内自动脱敏常见 API Key/Token；建议不要公开分享原始 `scan-*.json`，对外分享请使用 `compare --anonymize --share-card`。
+- **绝对禁区**：绝不修改 `~/.claude.json`、`.env`、凭据文件、插件目录或项目级 Skill（除非通过 `--root` 显式传入）；拒绝隔离自身（`skill-diet`）；跳过 `codex-primary-runtime` 与 `.system` 运行时目录。
+- **`--run-tests` 说明**：仅对你信任的 Skill 运行 `check --run-tests`；执行过程会清洗敏感环境变量并施加重载超时保护。
 
 ## 运行测试
 

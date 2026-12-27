@@ -5,11 +5,20 @@ on:
     branches: [main]
   pull_request:
 
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   test:
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os }}
     strategy:
+      fail-fast: false
       matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
         python-version: ["3.9", "3.11", "3.13"]
     steps:
       - uses: actions/checkout@v4
@@ -17,4 +26,8 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
       - name: Run unit tests
-        run: python3 -m unittest discover -s tests -p 'test_*.py' -v
+        run: python -m unittest discover -s tests -p "test_*.py" -v
+      - name: Dogfood self-check on skill-diet
+        run: python scripts/skill_diet.py check --upgraded .
+      - name: Verify self health score >= 90
+        run: python scripts/skill_diet.py smell . --min-score 90
