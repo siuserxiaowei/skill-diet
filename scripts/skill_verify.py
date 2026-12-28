@@ -19,17 +19,11 @@ from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Sequence
 
 from skill_audit import default_roots, parse_frontmatter, safe_resolve
+from skill_clean import _canonical_path, _inside
 from skill_smell import build_upgrade_plan, find_stale_references_safe
 
 BACKUP_IGNORE_DIRS = {".venv", "venv", "node_modules", ".git", "__pycache__", ".pytest_cache"}
 SAFE_ENV_KEYS = ("PATH", "HOME", "USERPROFILE", "TMPDIR", "TEMP", "TMP", "LANG", "LC_ALL", "SYSTEMROOT")
-
-
-def _inside(child: pathlib.Path, parent: pathlib.Path) -> bool:
-    try:
-        return os.path.commonpath((str(child), str(parent))) == str(parent)
-    except ValueError:
-        return False
 
 
 def _ignore_heavy(directory: str, names: List[str]) -> List[str]:
@@ -65,7 +59,7 @@ def cmd_backup(args: argparse.Namespace) -> int:
             return 1
         sources.append(res)
 
-    backup_root = pathlib.Path(os.path.realpath(os.path.abspath(str(pathlib.Path(args.backup_root).expanduser()))))
+    backup_root = _canonical_path(pathlib.Path(args.backup_root).expanduser())
     # Preflight BEFORE mkdir or copy to prevent self-deletion or recursive self-copy
     for src in sources:
         if backup_root == src or _inside(backup_root, src):
@@ -153,7 +147,15 @@ def _static_script_syntax_checks(skill_dir: pathlib.Path) -> List[Dict[str, Any]
             except py_compile.PyCompileError as exc:
                 checks.append({"file": str(fp.relative_to(skill_dir)), "check": "py_compile", "ok": False, "error": str(exc)[:200]})
         elif fp.suffix == ".sh" and bash_bin:
-            res = subprocess.run([bash_bin, "-n", str(fp)], capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=15)
+            res = subprocess.run(
+                [bash_bin, "-n", str(fp)],
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                stdin=subprocess.DEVNULL,
+                timeout=15,
+            )
             checks.append({
                 "file": str(fp.relative_to(skill_dir)),
                 "check": "bash -n",
@@ -237,6 +239,8 @@ def cmd_check(args: argparse.Namespace) -> int:
                         cwd=str(res_up),
                         capture_output=True,
                         text=True,
+                        encoding="utf-8",
+                        errors="replace",
                         env=env,
                         stdin=subprocess.DEVNULL,
                         timeout=args.timeout,
@@ -278,6 +282,8 @@ def cmd_check(args: argparse.Namespace) -> int:
                                 cwd=str(res_up),
                                 capture_output=True,
                                 text=True,
+                                encoding="utf-8",
+                                errors="replace",
                                 env=env,
                                 stdin=subprocess.DEVNULL,
                                 timeout=args.timeout,

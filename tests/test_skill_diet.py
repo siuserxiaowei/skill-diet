@@ -10,6 +10,7 @@ import tempfile
 import time
 import unittest
 from contextlib import redirect_stdout
+from unittest import mock
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
 SCRIPTS_DIR = REPO_ROOT / "scripts"
@@ -656,6 +657,108 @@ class SkillDietTests(unittest.TestCase):
                 m = pat.search(data)
                 if m is not None:
                     self.fail(f"Potential secret or personal path {m.group(0)!r} found in {p}")
+
+    def test_17_case_alias_and_realpath_containment_guards(self) -> None:
+        mixed_root = self.base / "MixedCaseRoot"
+        sk = make_skill(mixed_root, "TargetSkill", "Case containment check.", body_lines=20, with_script=True)
+
+        # Case-insensitive volume check (macOS default APFS / Windows): uppercase alias MUST be caught
+        upper_alias = mixed_root.with_name("MIXEDCASEROOT")
+        if upper_alias.exists() and os.path.samefile(str(mixed_root), str(upper_alias)):
+            nested_backup = upper_alias / "TargetSkill" / "backups"
+            self.assertEqual(
+                skill_verify.main(["backup", "--backup-root", str(nested_backup), "--skill-dir", str(sk)]),
+                2,
+            )
+            q_res = skill_clean.quarantine_paths(nested_backup, [sk], bucket="clean", reason="test")
+            self.assertEqual(q_res["moved"], 0)
+            self.assertTrue(any("overlaps archive-dir" in s for s in q_res["skipped"]))
+            self.assertTrue((sk / "SKILL.md").exists())
+
+        # Symlink parent alias check (simulates /var -> /private/var)
+        alias_link = self.base / "alias_parent"
+        symlink_or_skip(self, str(mixed_root), alias_link)
+        aliased_backup = alias_link / "TargetSkill" / "nested-backup"
+        self.assertEqual(
+            skill_verify.main(["backup", "--backup-root", str(aliased_backup), "--skill-dir", str(sk)]),
+            2,
+        )
+        q_alias = skill_clean.quarantine_paths(aliased_backup, [sk], bucket="clean", reason="test")
+        self.assertEqual(q_alias["moved"], 0)
+        self.assertTrue(any("overlaps archive-dir" in s for s in q_alias["skipped"]))
+
+    def test_18_ssot_symlink_preflight_prevents_partial_mutation(self) -> None:
+        make_skill(self.root_agents, "shared-preflight", "Copy A.", body_lines=20, with_script=True, age_days=10)
+        make_skill(self.root_claude, "shared-preflight", "Copy A.", body_lines=20, with_script=True, age_days=5)
+        archive = self.base / "archive-preflight"
+
+        with mock.patch("os.symlink", side_effect=OSError("symbolic link privilege not held")):
+            rc = skill_clean.main([
+                "ssot",
+                "--ssot-root", str(self.root_agents),
+                "--archive-dir", str(archive),
+                "--root", str(self.root_agents),
+                "--root", str(self.root_claude),
+                "--names", "shared-preflight",
+            ])
+
+        self.assertEqual(rc, 2)
+        # Neither physical directory may be moved or left in a half-migrated state
+        self.assertTrue((self.root_agents / "shared-preflight" / "SKILL.md").exists())
+        self.assertFalse((self.root_agents / "shared-preflight").is_symlink())
+        self.assertTrue((self.root_claude / "shared-preflight" / "SKILL.md").exists())
+        self.assertFalse((self.root_claude / "shared-preflight").is_symlink())
+        self.assertFalse((archive / "MANIFEST.json").exists())
+
+    def test_19_ssot_transactional_rollback_and_restore_error_exit_code(self) -> None:
+        make_skill(self.root_agents, "tx-skill", "Old copy.", body_lines=20, with_script=True, age_days=10)
+        make_skill(self.root_claude, "tx-skill", "New copy.", body_lines=20, with_script=True, age_days=5)
+        archive = self.base / "archive-tx"
+
+        # Allow preflight probe symlinks, fail the real SSOT symlink after shutil.move
+        real_symlink = os.symlink
+
+        def flaky_symlink(src: str, dst: str, *args, **kwargs):
+            if ".skill-diet-symlink-probe-" in os.path.basename(str(dst)):
+                return real_symlink(src, dst, *args, **kwargs)
+            raise OSError("simulated late symlink failure")
+
+        # Skip only if platform cannot even run the probe
+        try:
+            probe = self.base / "_tx_probe"
+            os.symlink(str(self.root_agents), str(probe))
+            probe.unlink()
+        except OSError as exc:
+            self.skipTest(f"Symlink unavailable: {exc}")
+
+        with mock.patch("os.symlink", side_effect=flaky_symlink):
+            rc = skill_clean.main([
+                "ssot",
+                "--ssot-root", str(self.root_agents),
+                "--archive-dir", str(archive),
+                "--root", str(self.root_agents),
+                "--root", str(self.root_claude),
+                "--names", "tx-skill",
+                "--strategy", "newest",
+                "--force-diverged",
+            ])
+
+        self.assertEqual(rc, 2)
+        # Transactional rollback must preserve BOTH original physical copies with their exact content
+        self.assertFalse((self.root_agents / "tx-skill").is_symlink())
+        self.assertFalse((self.root_claude / "tx-skill").is_symlink())
+        self.assertIn("Old copy.", (self.root_agents / "tx-skill" / "SKILL.md").read_text(encoding="utf-8"))
+        self.assertIn("New copy.", (self.root_claude / "tx-skill" / "SKILL.md").read_text(encoding="utf-8"))
+        self.assertFalse((archive / "MANIFEST.json").exists())
+
+        # Restore error propagation: symlink failure during restore MUST exit non-zero
+        bad_link = self.root_codex / "broken-for-restore"
+        os.symlink("/nonexistent/restore-target", str(bad_link))
+        archive_r = self.base / "archive-restore-err"
+        skill_clean.quarantine_paths(archive_r, [bad_link], bucket="clean", reason="test")
+        with mock.patch("os.symlink", side_effect=OSError("cannot recreate symlink")):
+            rc_restore = skill_clean.main(["restore", "--archive-dir", str(archive_r), "--all"])
+        self.assertEqual(rc_restore, 1)
 
 
 if __name__ == "__main__":

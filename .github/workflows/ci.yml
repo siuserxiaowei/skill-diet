@@ -4,30 +4,63 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 
-permissions:
-  contents: read
+permissions: {}
 
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   test:
+    name: test (${{ matrix.os }}, py${{ matrix.python-version }})
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    permissions:
+      contents: read
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
-        python-version: ["3.10", "3.11", "3.13"]
+        include:
+          - os: ubuntu-latest
+            python-version: "3.10"
+          - os: ubuntu-latest
+            python-version: "3.11"
+          - os: ubuntu-latest
+            python-version: "3.12"
+          - os: ubuntu-latest
+            python-version: "3.13"
+          # macos-15-intel avoids the Dec 2026 MacCloud arm64 queue/cancel outage
+          # (actions/runner-images#15291) and macos-26-intel freezes (#15596).
+          # Migrate back to macos-latest once #15291 is resolved and before Aug 2027.
+          - os: macos-15-intel
+            python-version: "3.13"
+          - os: windows-latest
+            python-version: "3.13"
+
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: ${{ matrix.python-version }}
+
+      - name: Syntax & bytecode check
+        run: python -m compileall -q scripts tests
+
       - name: Run unit tests
-        run: python -m unittest discover -s tests -p "test_*.py" -v
-      - name: Dogfood self-check on skill-diet
-        run: python scripts/skill_diet.py check --upgraded .
+        run: python -W default -m unittest discover -s tests -p "test_*.py" -v
+
+      - name: CLI entrypoint smoke tests
+        run: python -c "import json, subprocess, sys; [subprocess.run([sys.executable, s, '--help'], check=True, stdout=subprocess.DEVNULL) for s in ('scripts/skill_diet.py', 'scripts/skill_audit.py', 'scripts/skill_smell.py', 'scripts/skill_clean.py', 'scripts/skill_verify.py')]; out = subprocess.check_output([sys.executable, 'scripts/skill_diet.py', 'upgrade-plan', '--skill-dir', '.', '--json'], text=True); assert json.loads(out)['plans'][0]['health_score'] >= 90"
+
+      - name: Dogfood self-check on skill-diet (hermetic)
+        run: python scripts/skill_diet.py check --root . --upgraded .
+
       - name: Verify self health score >= 90
         run: python scripts/skill_diet.py smell . --min-score 90

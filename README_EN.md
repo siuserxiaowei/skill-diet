@@ -1,12 +1,12 @@
 # skill-diet
 
 [![CI](https://github.com/siuserxiaowei/skill-diet/actions/workflows/ci.yml/badge.svg)](https://github.com/siuserxiaowei/skill-diet/actions/workflows/ci.yml)
-![Python 3.9+](https://img.shields.io/badge/python-3.9%2B-blue)
-![Zero Dependencies](https://img.shields.io/badge/dependencies-0%20(stdlib%20only)-brightgreen)
+![Python 3.10+ (3.9 compat)](https://img.shields.io/badge/python-3.10%2B%20%283.9%20compat%29-blue)
+![Zero Dependencies](https://img.shields.io/badge/dependencies-0%20%28stdlib%20only%29-brightgreen)
 ![License: MIT](https://img.shields.io/badge/license-MIT-green)
 
 > **Audit, prune, hibernate, SSOT-dedupe, and refactor overgrown Agent Skills for modern frontier models.**  
-> Zero-dependency Python 3.9+ standard-library toolkit across 12 global Agent Skill roots, closing the full loop: **Read-only Audit → Reversible Cleanup / Hibernate / SSOT → Frontier-Model Refactor → Automated Verification & Scorecard**.
+> Zero-dependency Python 3.10+ (CI-tested, 3.9+ stdlib compat) toolkit across 12 global Agent Skill roots, closing the full loop: **Read-only Audit → Reversible Cleanup / Hibernate / SSOT → Frontier-Model Refactor → Automated Verification & Scorecard**.
 
 [中文文档](./README.md)
 
@@ -96,7 +96,7 @@ AFTER (1 SSOT + symlinks):
 
 ## Install
 
-Requires **Python 3.9+** (zero third-party packages). `npx skills` requires Node.js 18+; manual `git clone` needs no Node runtime at all.
+Requires **Python 3.10+** (zero third-party packages; code remains Python 3.9+ compatible). `npx skills` requires Node.js 18+; manual `git clone` needs no Node runtime at all.
 
 ### Option 1: Global install via `npx skills` (Recommended)
 
@@ -118,10 +118,10 @@ ln -s ~/.agents/skills/skill-diet ~/.codex/skills/skill-diet
 
 ## Unified CLI Usage (`scripts/skill_diet.py`)
 
-> Every underlying module (`skill_audit.py`, `skill_smell.py`, `skill_clean.py`, `skill_verify.py`) can also be invoked directly.
+> Every underlying module (`skill_audit.py`, `skill_smell.py`, `skill_clean.py`, `skill_verify.py`) can also be invoked directly. On Windows, replace `python3` with `python` (or `py -3`).
 
 ```bash
-DIET="python3 ~/.agents/skills/skill-diet/scripts/skill_diet.py"
+DIET="$HOME/.agents/skills/skill-diet/scripts/skill_diet.py"
 ARCHIVE="$HOME/.skill-diet-archive/$(date +%Y%m%d)"
 ```
 
@@ -129,27 +129,27 @@ ARCHIVE="$HOME/.skill-diet-archive/$(date +%Y%m%d)"
 
 ```bash
 # Multi-root read-only audit (JSON written with 0600 permissions)
-$DIET scan --days 30 --json "$ARCHIVE/scan-before.json"
+python3 "$DIET" scan --days 30 --json "$ARCHIVE/scan-before.json"
 
 # Score weak-model prompt smells (0-100) for one skill
-$DIET smell ~/.agents/skills/my-core-skill
+python3 "$DIET" smell "$HOME/.agents/skills/my-core-skill"
 ```
 
 ### 2. Reversible Cleanup, Hibernation, SSOT & Config Pruning
 
 ```bash
 # Preview with --dry-run, then run without --dry-run to quarantine (generates restore.py & restore.sh)
-$DIET clean --archive-dir "$ARCHIVE" --from-scan "$ARCHIVE/scan-before.json" \
+python3 "$DIET" clean --archive-dir "$ARCHIVE" --from-scan "$ARCHIVE/scan-before.json" \
   --broken --stray --names legacy-copywriter old-demo --dry-run
 
 # Hibernate a low-frequency skill (0 startup tokens, keeps all files)
-$DIET hibernate --archive-dir "$ARCHIVE" --skill-dir ~/.agents/skills/seasonal-runbook
+python3 "$DIET" hibernate --archive-dir "$ARCHIVE" --skill-dir "$HOME/.agents/skills/seasonal-runbook"
 
-# Consolidate duplicates into ~/.agents/skills symlinks (refuses diverged copies unless --force-diverged)
-$DIET ssot --ssot-root ~/.agents/skills --archive-dir "$ARCHIVE" --names my-cli-tool
+# Consolidate duplicates into ~/.agents/skills symlinks (preflights symlink capability; refuses diverged copies unless --force-diverged)
+python3 "$DIET" ssot --ssot-root "$HOME/.agents/skills" --archive-dir "$ARCHIVE" --names my-cli-tool
 
 # Prune dangling entries in skills.json / config.toml (opt-in --claude-settings; never touches omitted configs)
-$DIET prune-configs --archive-dir "$ARCHIVE"
+python3 "$DIET" prune-configs --archive-dir "$ARCHIVE"
 
 # Roll back any quarantined or SSOT-deduped item (macOS / Linux / Windows)
 python3 "$ARCHIVE/restore.py" --list
@@ -158,30 +158,30 @@ python3 "$ARCHIVE/restore.py" --all
 # On macOS / Linux you can also run: "$ARCHIVE/restore.sh" all
 
 # Permanently reclaim archive space (requires MANIFEST.json sentinel + --yes; keeps pre-upgrade-backups & top-level .md/.txt)
-$DIET purge --archive-dir "$ARCHIVE" --yes
+python3 "$DIET" purge --archive-dir "$ARCHIVE" --yes
 ```
 
 ### 3. Upgrade Plan, Atomic Backup, Verification & Scorecard
 
 ```bash
 # Inspect smells & section-by-section references/ demotion suggestions
-$DIET upgrade-plan --skill-dir ~/.agents/skills/my-core-skill
+python3 "$DIET" upgrade-plan --skill-dir "$HOME/.agents/skills/my-core-skill"
 
 # Atomic pre-upgrade backup (skips .venv / node_modules / .git / temp_*; never clobbers prior snapshots)
-$DIET backup --backup-root "$ARCHIVE/pre-upgrade-backups" --skill-dir ~/.agents/skills/my-core-skill
+python3 "$DIET" backup --backup-root "$ARCHIVE/pre-upgrade-backups" --skill-dir "$HOME/.agents/skills/my-core-skill"
 
-# Post-upgrade verification (0 broken symlinks, frontmatter, links, py_compile/bash -n, scrubbed tests)
-$DIET check --run-tests --timeout 60 --upgraded ~/.agents/skills/my-core-skill
+# Post-upgrade verification (pass --root for deterministic scoping; checks 0 broken symlinks, frontmatter, links, py_compile/bash -n, scrubbed tests)
+python3 "$DIET" check --root "$HOME/.agents/skills" --run-tests --timeout 60 --upgraded "$HOME/.agents/skills/my-core-skill"
 
 # Rescan and generate Before/After scorecard (use --anonymize & --share-card for public sharing)
-$DIET scan --days 30 --json "$ARCHIVE/scan-after.json"
-$DIET compare --before "$ARCHIVE/scan-before.json" --after "$ARCHIVE/scan-after.json" \
+python3 "$DIET" scan --days 30 --json "$ARCHIVE/scan-after.json"
+python3 "$DIET" compare --before "$ARCHIVE/scan-before.json" --after "$ARCHIVE/scan-after.json" \
   --out "$ARCHIVE/scorecard.md" --anonymize --share-card
 ```
 
 ---
 
-## Sample Scorecard (Matches `compare` Output)
+## Sample Scorecard (Synthetic — Matches `compare` Output)
 
 | Metric | Before | After | Change |
 |---|---:|---:|---:|
@@ -202,14 +202,14 @@ $DIET compare --before "$ARCHIVE/scan-before.json" --after "$ARCHIVE/scan-after.
 ## Deep-Dive References
 
 - [Frontier-Model Upgrade Playbook (12 Smells & Contrastive Examples)](./references/upgrade-playbook.md)
-- [Bare-Model Blind A/B Test Protocol](./references/ab-bare-test.md)
+- [Matched-Control A/B Test Protocol](./references/ab-bare-test.md)
 - [12-Root Precedence, Telemetry Coverage Matrix & Traps](./references/multi-agent-roots.md)
 
 ---
 
 ## Cross-Platform & Safety Boundaries
 
-- **Cross-Platform**: Auditing, hibernation, backups, verification, and `restore.py` work natively on macOS, Linux, and Windows (tested in CI across all 3 OSes × Python 3.10/3.11/3.13; code remains Python 3.9+ compatible). Symlink creation on Windows requires Developer Mode or Administrator privileges.
+- **Cross-Platform**: Auditing, hibernation, backups, verification, and `restore.py` work natively on macOS, Linux, and Windows (continuously tested in CI across Linux Python 3.10–3.13 + macOS + Windows; code remains Python 3.9+ compatible; `tomllib` validation activates automatically on Python 3.11+). Symlink creation for `ssot` on Windows requires Developer Mode or Administrator privileges (preflighted safely before moving any files).
 - **Privacy & Least Privilege**: Archive directories are created `0700`, audit JSON & manifests `0600`, and common secret patterns are redacted. Avoid sharing raw `scan-*.json` files; use `compare --anonymize --share-card` when posting results publicly.
 - **Hard Boundaries**: Never touches `~/.claude.json`, `.env`, credentials, plugin directories, or project-local skills unless passed explicitly via `--root`. Refuses to self-quarantine (`skill-diet`) and skips runtime dirs (`codex-primary-runtime`, `.system`).
 - **Note on `--run-tests`**: Only run `check --run-tests` on skills you trust; tests execute in a scrubbed environment with an enforced timeout.

@@ -19,6 +19,7 @@ import json
 import os
 import pathlib
 import re
+import secrets
 import shutil
 import stat
 import sys
@@ -32,11 +33,79 @@ def _single_component(val: str) -> bool:
     return bool(val) and val not in {".", ".."} and "\x00" not in val and "/" not in val and "\\" not in val
 
 
+def _canonical_path(path: pathlib.Path, preserve_leaf_symlink: bool = False) -> pathlib.Path:
+    abs_p = pathlib.Path(os.path.abspath(str(path)))
+    if preserve_leaf_symlink and abs_p.is_symlink():
+        return pathlib.Path(os.path.realpath(str(abs_p.parent))) / abs_p.name
+    return pathlib.Path(os.path.realpath(str(abs_p)))
+
+
+def _is_case_insensitive_ancestor(path: pathlib.Path) -> bool:
+    if os.name == "nt":
+        return True
+    cur = path
+    while not os.path.lexists(str(cur)) and cur.parent != cur:
+        cur = cur.parent
+    for cand in (cur, *cur.parents):
+        name = cand.name
+        if not name or not any(ch.isalpha() for ch in name):
+            continue
+        swapped = cand.with_name(name.swapcase())
+        if swapped != cand and os.path.lexists(str(swapped)):
+            try:
+                if os.path.samefile(str(cand), str(swapped)):
+                    return True
+            except OSError:
+                pass
+        return False
+    return sys.platform == "darwin"
+
+
 def _inside(child: pathlib.Path, parent: pathlib.Path) -> bool:
+    c_real = _canonical_path(child, preserve_leaf_symlink=True)
+    p_real = _canonical_path(parent, preserve_leaf_symlink=True)
+    if os.path.lexists(str(p_real)):
+        for anc in (c_real, *c_real.parents):
+            if os.path.lexists(str(anc)):
+                try:
+                    if os.path.samefile(str(anc), str(p_real)):
+                        return True
+                except OSError:
+                    pass
+    c_str = str(c_real)
+    p_str = str(p_real)
+    if _is_case_insensitive_ancestor(p_real) or _is_case_insensitive_ancestor(c_real):
+        c_str = os.path.normcase(c_str).lower()
+        p_str = os.path.normcase(p_str).lower()
     try:
-        return os.path.commonpath((str(child), str(parent))) == str(parent)
+        return os.path.commonpath((c_str, p_str)) == p_str
     except ValueError:
         return False
+
+
+def _preflight_symlink_capability(probe_dir: pathlib.Path, target: pathlib.Path) -> Optional[str]:
+    probe_dir.mkdir(parents=True, exist_ok=True)
+    probe: Optional[pathlib.Path] = None
+    for _ in range(16):
+        cand = probe_dir / f".skill-diet-symlink-probe-{os.getpid()}-{secrets.token_hex(6)}"
+        if not os.path.lexists(str(cand)):
+            probe = cand
+            break
+    if probe is None:
+        return "could not allocate unique symlink probe path"
+    created = False
+    try:
+        os.symlink(str(target), str(probe), target_is_directory=target.is_dir())
+        created = True
+        return None
+    except OSError as exc:
+        return str(exc)
+    finally:
+        if created:
+            try:
+                probe.unlink()
+            except OSError:
+                pass
 
 
 def _ensure_private_dir(path: pathlib.Path) -> None:
@@ -91,7 +160,7 @@ def restore_manifest(archive_dir, selector=None, bucket=None, all_items=False, d
     if list_only:
         return {"entries": [{"name": e.get("name"), "bucket": e.get("bucket"), "kind": e.get("kind"), "original_path": e.get("original_path")} for e in entries]}
 
-    restored, skipped, actions = 0, 0, []
+    restored, skipped, errors, actions = 0, 0, 0, []
     for entry in reversed(entries):
         if not all_items:
             if selector and entry.get("name") != selector:
@@ -149,7 +218,14 @@ def restore_manifest(archive_dir, selector=None, bucket=None, all_items=False, d
             actions.append({"action": "restore-symlink", "path": str(orig), "target": entry["symlink_target"]})
             if not dry_run:
                 orig.parent.mkdir(parents=True, exist_ok=True)
-                os.symlink(entry["symlink_target"], str(orig), target_is_directory=bool(entry.get("symlink_is_dir", False)))
+                try:
+                    os.symlink(entry["symlink_target"], str(orig), target_is_directory=bool(entry.get("symlink_is_dir", False)))
+                except OSError as exc:
+                    skipped += 1
+                    errors += 1
+                    actions[-1]["action"] = "error-symlink"
+                    actions[-1]["error"] = str(exc)
+                    continue
             restored += 1
         else:
             archived = pathlib.Path(entry["archived_path"])
@@ -163,7 +239,7 @@ def restore_manifest(archive_dir, selector=None, bucket=None, all_items=False, d
                 shutil.move(str(archived), str(orig))
             restored += 1
 
-    return {"dry_run": dry_run, "restored": restored, "skipped": skipped, "actions": actions}
+    return {"dry_run": dry_run, "restored": restored, "skipped": skipped, "errors": errors, "actions": actions}
 
 def main():
     p = argparse.ArgumentParser(description="Restore items from skill-diet archive.")
@@ -184,7 +260,7 @@ def main():
         return 1
     res = restore_manifest(archive_dir, selector=name, bucket=args.bucket, all_items=all_items, dry_run=args.dry_run, list_only=args.list)
     print(json.dumps(res, ensure_ascii=False, indent=2))
-    return 0
+    return 1 if res.get("errors", 0) > 0 else 0
 
 if __name__ == "__main__":
     raise SystemExit(main())
@@ -256,7 +332,7 @@ def quarantine_paths(
     if not _single_component(bucket):
         raise ValueError(f"Invalid bucket name (must be single path component): {bucket!r}")
 
-    archive_abs = pathlib.Path(os.path.abspath(str(archive_dir)))
+    archive_abs = _canonical_path(archive_dir)
     manifest = load_manifest(archive_abs) if not dry_run else {"entries": []}
     moved = 0
     unlinked = 0
@@ -264,7 +340,7 @@ def quarantine_paths(
     planned: List[Dict[str, str]] = []
 
     for raw_p in paths:
-        p = pathlib.Path(os.path.abspath(str(raw_p)))
+        p = _canonical_path(raw_p, preserve_leaf_symlink=True)
         if _is_protected_self(p):
             skipped.append(f"{p} (refused: protected self)")
             continue
@@ -379,6 +455,7 @@ def cmd_ssot(args: argparse.Namespace) -> int:
 
     consolidated: List[Dict[str, Any]] = []
     skipped_diverged: List[Dict[str, Any]] = []
+    preflighted_dirs: set[str] = set()
 
     for name in args.names:
         if name == PROTECTED_SELF:
@@ -405,6 +482,29 @@ def cmd_ssot(args: argparse.Namespace) -> int:
             existing.sort(key=_max_authored_mtime, reverse=True)
             chosen = existing[0]
 
+        link_parents: List[pathlib.Path] = []
+        if chosen != ssot_path:
+            link_parents.append(chosen.parent)
+        for p in existing:
+            if p != chosen and p != ssot_path:
+                link_parents.append(p.parent)
+
+        if not args.dry_run and link_parents:
+            ssot_root.mkdir(parents=True, exist_ok=True)
+            for ldir in link_parents:
+                key = str(_canonical_path(ldir))
+                if key in preflighted_dirs:
+                    continue
+                sym_err = _preflight_symlink_capability(ldir, ssot_root)
+                if sym_err:
+                    print(
+                        f"Refusing SSOT consolidation before moving files: symlink creation unavailable in {ldir} ({sym_err}). "
+                        "Enable Developer Mode or Administrator privileges on Windows.",
+                        file=sys.stderr,
+                    )
+                    return 2
+                preflighted_dirs.add(key)
+
         relinked: List[str] = []
         if not args.dry_run:
             ssot_root.mkdir(parents=True, exist_ok=True)
@@ -412,21 +512,50 @@ def cmd_ssot(args: argparse.Namespace) -> int:
 
         if chosen != ssot_path:
             if not args.dry_run:
+                superseded_dest: Optional[pathlib.Path] = None
+                old_ssot_link_target: Optional[Tuple[str, bool]] = None
                 if ssot_path.exists() and not ssot_path.is_symlink():
-                    dest = _unique_dest(archive_dir / "duplicates", f"ssot_old__{name}")
-                    shutil.move(str(ssot_path), str(dest))
+                    superseded_dest = _unique_dest(archive_dir / "duplicates", f"ssot_old__{name}")
+                    shutil.move(str(ssot_path), str(superseded_dest))
+                elif ssot_path.is_symlink():
+                    old_ssot_link_target = (os.readlink(ssot_path), ssot_path.exists() and ssot_path.is_dir())
+                    ssot_path.unlink()
+
+                try:
+                    shutil.move(str(chosen), str(ssot_path))
+                except OSError as exc:
+                    if superseded_dest is not None and superseded_dest.exists() and not os.path.lexists(str(ssot_path)):
+                        shutil.move(str(superseded_dest), str(ssot_path))
+                    elif old_ssot_link_target is not None and not os.path.lexists(str(ssot_path)):
+                        os.symlink(old_ssot_link_target[0], str(ssot_path), target_is_directory=old_ssot_link_target[1])
+                    print(f"SSOT move failed for {chosen}: {exc}", file=sys.stderr)
+                    return 2
+
+                try:
+                    os.symlink(str(ssot_path), str(chosen), target_is_directory=True)
+                except OSError as exc:
+                    # Transactional rollback: restore moved directories so no copy is orphaned
+                    if ssot_path.exists() and not os.path.lexists(str(chosen)):
+                        shutil.move(str(ssot_path), str(chosen))
+                    if superseded_dest is not None and superseded_dest.exists() and not os.path.lexists(str(ssot_path)):
+                        shutil.move(str(superseded_dest), str(ssot_path))
+                    elif old_ssot_link_target is not None and not os.path.lexists(str(ssot_path)):
+                        try:
+                            os.symlink(old_ssot_link_target[0], str(ssot_path), target_is_directory=old_ssot_link_target[1])
+                        except OSError:
+                            pass
+                    print(f"SSOT symlink failed at {chosen} (rolled back cleanly): {exc}", file=sys.stderr)
+                    return 2
+
+                if superseded_dest is not None:
                     manifest["entries"].append({
                         "name": name,
                         "bucket": "duplicates",
                         "kind": "ssot_duplicate",
                         "original_path": str(ssot_path),
-                        "archived_path": str(dest),
+                        "archived_path": str(superseded_dest),
                         "reason": "SSOT superseded older copy",
                     })
-                elif ssot_path.is_symlink():
-                    ssot_path.unlink()
-                shutil.move(str(chosen), str(ssot_path))
-                os.symlink(str(ssot_path), str(chosen), target_is_directory=True)
                 manifest["entries"].append({
                     "name": name,
                     "bucket": "duplicates",
@@ -445,7 +574,13 @@ def cmd_ssot(args: argparse.Namespace) -> int:
             if not args.dry_run:
                 dest = _unique_dest(archive_dir / "duplicates", f"{p.parent.parent.name}__{name}")
                 shutil.move(str(p), str(dest))
-                os.symlink(str(ssot_path), str(p), target_is_directory=True)
+                try:
+                    os.symlink(str(ssot_path), str(p), target_is_directory=True)
+                except OSError as exc:
+                    if dest.exists() and not os.path.lexists(str(p)):
+                        shutil.move(str(dest), str(p))
+                    print(f"SSOT symlink failed at {p} (rolled back cleanly): {exc}", file=sys.stderr)
+                    return 2
                 manifest["entries"].append({
                     "name": name,
                     "bucket": "duplicates",
@@ -698,7 +833,7 @@ def cmd_restore(args: argparse.Namespace) -> int:
         list_only=args.list,
     )
     print(json.dumps(res, ensure_ascii=False, indent=2))
-    return 0
+    return 1 if res.get("errors", 0) > 0 else 0
 
 
 def cmd_purge(args: argparse.Namespace) -> int:

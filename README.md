@@ -1,12 +1,12 @@
 # skill-diet
 
 [![CI](https://github.com/siuserxiaowei/skill-diet/actions/workflows/ci.yml/badge.svg)](https://github.com/siuserxiaowei/skill-diet/actions/workflows/ci.yml)
-![Python 3.9+](https://img.shields.io/badge/python-3.9%2B-blue)
-![Zero Dependencies](https://img.shields.io/badge/dependencies-0%20(stdlib%20only)-brightgreen)
+![Python 3.10+ (3.9 compat)](https://img.shields.io/badge/python-3.10%2B%20%283.9%20compat%29-blue)
+![Zero Dependencies](https://img.shields.io/badge/dependencies-0%20%28stdlib%20only%29-brightgreen)
 ![License: MIT](https://img.shields.io/badge/license-MIT-green)
 
 > **给强模型时代的 Agent Skill 做断舍离、零 Token 休眠、SSOT 单真源统一与瘦身升级。**  
-> 零第三方依赖（Python 3.9+ 标准库），覆盖 12 个主流 Agent 客户端全局 Skill 目录，完整跑通 **「只读体检 → 可逆清理/休眠/SSOT → 强模型重构 → 自动验收集成」**。
+> 零第三方依赖（Python 3.10+ CI 持续验证，兼容 3.9+ 标准库），覆盖 12 个主流 Agent 客户端全局 Skill 目录，完整跑通 **「只读体检 → 可逆清理/休眠/SSOT → 强模型重构 → 自动验收集成」**。
 
 [English README](./README_EN.md)
 
@@ -95,7 +95,7 @@ AFTER（1 份单真源 + 软链）:
 
 ## 快速安装
 
-仅需 **Python 3.9+**（零第三方 pip 包）。如使用 `npx skills` 则需 Node.js 18+；也可纯 `git clone` 无 Node 运行。
+仅需 **Python 3.10+**（零第三方 pip 包，代码兼容 Python 3.9+）。如使用 `npx skills` 则需 Node.js 18+；也可纯 `git clone` 无 Node 运行。
 
 ### 方式一：`npx skills` 一键全局安装（推荐）
 
@@ -117,10 +117,10 @@ ln -s ~/.agents/skills/skill-diet ~/.codex/skills/skill-diet
 
 ## 统一 CLI 用法（`scripts/skill_diet.py`）
 
-> 底层脚本 `skill_audit.py` / `skill_smell.py` / `skill_clean.py` / `skill_verify.py` 同样可直接独立运行。
+> 底层脚本 `skill_audit.py` / `skill_smell.py` / `skill_clean.py` / `skill_verify.py` 同样可直接独立运行。Windows 用户请将下方示例中的 `python3` 替换为 `python`（或 `py -3`）。
 
 ```bash
-DIET="python3 ~/.agents/skills/skill-diet/scripts/skill_diet.py"
+DIET="$HOME/.agents/skills/skill-diet/scripts/skill_diet.py"
 ARCHIVE="$HOME/.skill-diet-archive/$(date +%Y%m%d)"
 ```
 
@@ -128,27 +128,27 @@ ARCHIVE="$HOME/.skill-diet-archive/$(date +%Y%m%d)"
 
 ```bash
 # 全量多端审计（JSON 报告自动设为 0600 权限）
-$DIET scan --days 30 --json "$ARCHIVE/scan-before.json"
+python3 "$DIET" scan --days 30 --json "$ARCHIVE/scan-before.json"
 
 # 单独评估某个 Skill 的弱模型坏味道得分
-$DIET smell ~/.agents/skills/my-core-skill
+python3 "$DIET" smell "$HOME/.agents/skills/my-core-skill"
 ```
 
 ### 2. 可逆清理、零 Token 休眠、SSOT 统一与死配置清理
 
 ```bash
 # 先 --dry-run 预览，再去掉 --dry-run 执行可逆隔离（自动生成 restore.py 与 restore.sh）
-$DIET clean --archive-dir "$ARCHIVE" --from-scan "$ARCHIVE/scan-before.json" \
+python3 "$DIET" clean --archive-dir "$ARCHIVE" --from-scan "$ARCHIVE/scan-before.json" \
   --broken --stray --names legacy-copywriter old-demo --dry-run
 
 # 低频但保留的 Skill：零 Token 休眠（保留文件，仅关闭隐式自动加载）
-$DIET hibernate --archive-dir "$ARCHIVE" --skill-dir ~/.agents/skills/seasonal-runbook
+python3 "$DIET" hibernate --archive-dir "$ARCHIVE" --skill-dir "$HOME/.agents/skills/seasonal-runbook"
 
-# 多端实体副本收敛为 ~/.agents/skills 单真源软链（若内容分歧会拒绝并提示 diff）
-$DIET ssot --ssot-root ~/.agents/skills --archive-dir "$ARCHIVE" --names my-cli-tool
+# 多端实体副本收敛为 ~/.agents/skills 单真源软链（移动前先探测软链权限，内容分歧默认拒绝）
+python3 "$DIET" ssot --ssot-root "$HOME/.agents/skills" --archive-dir "$ARCHIVE" --names my-cli-tool
 
 # 清理 skills.json / config.toml 中的死条目（支持显式 --claude-settings，绝不误动未指定配置）
-$DIET prune-configs --archive-dir "$ARCHIVE"
+python3 "$DIET" prune-configs --archive-dir "$ARCHIVE"
 
 # 随时回滚单个、按桶或全部（Windows / macOS / Linux 通用）
 python3 "$ARCHIVE/restore.py" --list
@@ -157,30 +157,30 @@ python3 "$ARCHIVE/restore.py" --all
 # macOS / Linux 亦可直接运行："$ARCHIVE/restore.sh" all
 
 # 确认无误后彻底释放隔离区空间（要求 MANIFEST.json 哨兵与 --yes；保留 pre-upgrade-backups 和顶层 .md/.txt）
-$DIET purge --archive-dir "$ARCHIVE" --yes
+python3 "$DIET" purge --archive-dir "$ARCHIVE" --yes
 ```
 
 ### 3. 核心 Skill 升级规划、原子备份、验收与战绩对比
 
 ```bash
 # 查看逐章节下沉 references/ 建议
-$DIET upgrade-plan --skill-dir ~/.agents/skills/my-core-skill
+python3 "$DIET" upgrade-plan --skill-dir "$HOME/.agents/skills/my-core-skill"
 
 # 升级前轻量原子备份（自动跳过 .venv / node_modules / .git / temp_*，绝不覆盖已有快照）
-$DIET backup --backup-root "$ARCHIVE/pre-upgrade-backups" --skill-dir ~/.agents/skills/my-core-skill
+python3 "$DIET" backup --backup-root "$ARCHIVE/pre-upgrade-backups" --skill-dir "$HOME/.agents/skills/my-core-skill"
 
-# 升级后全量检查（0 断链 + Frontmatter + 相对路径 + 语法检查 + 隔离环境跑单测）
-$DIET check --run-tests --timeout 60 --upgraded ~/.agents/skills/my-core-skill
+# 升级后全量检查（建议传 --root 保持范围明确；校验 0 断链 + Frontmatter + 相对路径 + 语法 + 隔离单测）
+python3 "$DIET" check --root "$HOME/.agents/skills" --run-tests --timeout 60 --upgraded "$HOME/.agents/skills/my-core-skill"
 
 # 重扫并输出前后对比战绩卡（支持 --anonymize 匿名与 --share-card 分享块）
-$DIET scan --days 30 --json "$ARCHIVE/scan-after.json"
-$DIET compare --before "$ARCHIVE/scan-before.json" --after "$ARCHIVE/scan-after.json" \
+python3 "$DIET" scan --days 30 --json "$ARCHIVE/scan-after.json"
+python3 "$DIET" compare --before "$ARCHIVE/scan-before.json" --after "$ARCHIVE/scan-after.json" \
   --out "$ARCHIVE/scorecard.md" --anonymize --share-card
 ```
 
 ---
 
-## 战绩卡示例（与 `compare` 真实输出一致）
+## 战绩卡示例（全合成示例，与 `compare` 输出格式一致）
 
 | Metric | Before | After | Change |
 |---|---:|---:|---:|
@@ -201,14 +201,14 @@ $DIET compare --before "$ARCHIVE/scan-before.json" --after "$ARCHIVE/scan-after.
 ## 深度参考文档
 
 - [强模型重构指南（12 类弱模型坏味道与反例）](./references/upgrade-playbook.md)
-- [裸模型盲测 A/B 验收协议](./references/ab-bare-test.md)
+- [受控匹配 A/B 验收协议](./references/ab-bare-test.md)
 - [12 大客户端目录优先级、遥测覆盖矩阵与常见陷阱](./references/multi-agent-roots.md)
 
 ---
 
 ## 跨平台与安全边界
 
-- **跨平台支持**：核心审计、休眠、备份、验收与 `restore.py` 原生支持 macOS、Linux 与 Windows（CI 在三大平台 × Python 3.10/3.11/3.13 持续验证，代码兼容 Python 3.9+）。Windows 下创建软链需开启 Developer Mode 或管理员权限。
+- **跨平台支持**：核心审计、休眠、备份、验收与 `restore.py` 原生支持 macOS、Linux 与 Windows（CI 在 Linux Python 3.10–3.13 + macOS + Windows 持续验证，代码兼容 Python 3.9+；`tomllib` TOML 校验在 Python 3.11+ 自动启用）。Windows 下执行 `ssot` 创建软链需开启 Developer Mode 或管理员权限（无权限时会在移动文件前安全预检并拒绝）。
 - **最小权限与隐私保护**：隔离区目录权限为 `0700`，扫描 JSON 与清单文件为 `0600`，报告内自动脱敏常见 API Key/Token；建议不要公开分享原始 `scan-*.json`，对外分享请使用 `compare --anonymize --share-card`。
 - **绝对禁区**：绝不修改 `~/.claude.json`、`.env`、凭据文件、插件目录或项目级 Skill（除非通过 `--root` 显式传入）；拒绝隔离自身（`skill-diet`）；跳过 `codex-primary-runtime` 与 `.system` 运行时目录。
 - **`--run-tests` 说明**：仅对你信任的 Skill 运行 `check --run-tests`；执行过程会清洗敏感环境变量并施加重载超时保护。
